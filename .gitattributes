@@ -1,3 +1,8 @@
 *.pth filter=lfs diff=lfs merge=lfs -text
 .pt filter=lfs diff=lfs merge=lfs -text
 *.pt filter=lfs diff=lfs merge=lfs -text
+
+# Force GitHub Linguist language detection to Python
+*.py linguist-detectable=true
+flagged/** linguist-generated=true
+results/** linguist-generated=true
