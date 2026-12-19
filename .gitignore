@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+
+# Virtual environments & IDE
+.venv/
+venv/
+.vscode/
+.idea/
+
+# Gradio runtime artifacts
+flagged/Upload Animal Image/
+flagged/output/

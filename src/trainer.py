@@ -1,10 +1,13 @@
 import torch
 import copy
+from contextlib import nullcontext
 from tqdm import tqdm
 from sklearn.metrics import precision_recall_fscore_support, accuracy_score, confusion_matrix
 
 def train_model(model, loaders, criterion, optimizer, num_epochs=10, device='cuda'):
-    scaler = torch.amp.GradScaler('cuda')
+    device = torch.device(device)
+    use_amp = device.type == 'cuda'
+    scaler = torch.amp.GradScaler('cuda') if use_amp else None
     
     history = {
         'train_loss': [], 'val_loss': [], 
@@ -28,13 +31,18 @@ def train_model(model, loaders, criterion, optimizer, num_epochs=10, device='cud
             inputs, labels = inputs.to(device), labels.to(device)
             optimizer.zero_grad()
             
-            with torch.amp.autocast('cuda'):
+            amp_ctx = torch.amp.autocast('cuda') if use_amp else nullcontext()
+            with amp_ctx:
                 outputs = model(inputs)
                 loss = criterion(outputs, labels)
             
-            scaler.scale(loss).backward()
-            scaler.step(optimizer)
-            scaler.update()
+            if use_amp:
+                scaler.scale(loss).backward()
+                scaler.step(optimizer)
+                scaler.update()
+            else:
+                loss.backward()
+                optimizer.step()
             
             running_loss += loss.item() * inputs.size(0)
             pbar.set_postfix({'loss': f"{loss.item():.4f}"})
@@ -70,7 +78,7 @@ def train_model(model, loaders, criterion, optimizer, num_epochs=10, device='cud
 
         print(f" Epoch {epoch+1} | Loss: {epoch_loss:.4f} | Val Acc: {val_acc:.4f} | Val F1: {f1:.4f}")
 
-        if val_acc > best_acc:
+        if not final_targets or val_acc > best_acc:
             best_acc = val_acc
             best_model_wts = copy.deepcopy(model.state_dict())
             # Save these specific predictions as the "best" for the report
@@ -79,7 +87,7 @@ def train_model(model, loaders, criterion, optimizer, num_epochs=10, device='cud
 
     # Load best weights
     model.load_state_dict(best_model_wts)
-    cm = confusion_matrix(final_targets, final_preds)
+    cm = confusion_matrix(final_targets, final_preds) if final_targets else None
     
     # Return targets/preds for the classification report
     return model, history, cm, final_targets, final_preds

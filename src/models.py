@@ -182,7 +182,11 @@ def get_model_architecture(model_name, num_classes, pretrained=True, freeze_back
     elif model_name == "custom_transformer":
         return CustomTransformer(num_classes=num_classes, use_checkpointing=use_checkpointing)
     elif "vgg" in model_name:
-        return build_optimized_vgg(model_name, num_classes, pretrained)
+        model = build_optimized_vgg(model_name, num_classes, pretrained)
+        if freeze_backbone and pretrained:
+            for p in model.features.parameters():
+                p.requires_grad = False
+        return model
 
     timm_map = {
         "mobilenet": "mobilenetv3_large_100",

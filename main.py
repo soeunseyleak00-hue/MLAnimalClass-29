@@ -37,7 +37,11 @@ def main():
     os.makedirs("results", exist_ok=True)
 
     # 1. Load Data (Shared across models to save time)
-    loaders, class_names = get_data_loaders(args.data_path, args.batch_size)
+    try:
+        loaders, class_names = get_data_loaders(args.data_path, args.batch_size)
+    except FileNotFoundError as e:
+        print(f"Error: {e}")
+        return
     
     # Save Class List (Global requirement)
     with open('checkpoints/classes.json', 'w') as f:
@@ -47,6 +51,7 @@ def main():
     for model_name in args.models:
         print(f"\n{'='*40}\n Training: {model_name}\n{'='*40}")
 
+        model = None
         try:
             # --- NEW: Save Hyperparameters uniquely for this model ---
             # We add the specific model name to the config to be explicit
@@ -83,15 +88,19 @@ def main():
             
             # B. Generate Reports (Images & Text)
             # All files are now prefixed with {model_name}_
-            plot_comprehensive_metrics(history, cm, class_names, f"results/{model_name}_graphs.png")
-            save_classification_report(y_true, y_pred, class_names, f"results/{model_name}_report.txt")
+            if cm is not None:
+                plot_comprehensive_metrics(history, cm, class_names, f"results/{model_name}_graphs.png")
+                save_classification_report(y_true, y_pred, class_names, f"results/{model_name}_report.txt")
 
             # C. Export to C++
             print(f"Exporting {model_name} to C++...")
             model.eval()
             dummy_input = torch.randn(1, 3, 224, 224).to(device)
-            traced = torch.jit.trace(model, dummy_input)
-            traced.save(f"checkpoints/{model_name}_cpp.pt")
+            try:
+                traced = torch.jit.trace(model, dummy_input)
+                traced.save(f"checkpoints/{model_name}_cpp.pt")
+            except Exception as trace_err:
+                print(f"Warning: C++ TorchScript export skipped for {model_name}: {trace_err}")
 
         except Exception as e:
             print(f"Error training {model_name}: {e}")
@@ -99,9 +108,11 @@ def main():
             traceback.print_exc()
         
         finally:
-            # Cleanup VRAM
-            del model
-            torch.cuda.empty_cache()
+            # Cleanup memory
+            if model is not None:
+                del model
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
             gc.collect()
 
 if __name__ == '__main__':
